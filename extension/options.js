@@ -2,8 +2,9 @@ const apiKeyEl = document.getElementById("apiKey");
 const modelEl = document.getElementById("visionModel");
 const baseUrlEl = document.getElementById("apiBaseUrl");
 const statusEl = document.getElementById("status");
-const nextStepEl = document.getElementById("nextStep");
+const testStatusEl = document.getElementById("testStatus");
 const testBtn = document.getElementById("test");
+const toggleBtn = document.getElementById("toggle");
 
 // key 存 local（不同步），模型/地址存 sync（可跨设备）
 Promise.all([
@@ -20,6 +21,18 @@ function setStatus(text, kind) {
   statusEl.className = kind || "";
 }
 
+function setTestStatus(text, kind) {
+  testStatusEl.textContent = text;
+  testStatusEl.className = kind || "";
+}
+
+toggleBtn.addEventListener("click", () => {
+  const willShow = apiKeyEl.type === "password";
+  apiKeyEl.type = willShow ? "text" : "password";
+  toggleBtn.textContent = willShow ? "隐藏" : "显示";
+  toggleBtn.setAttribute("aria-label", `${willShow ? "隐藏" : "显示"} API Key`);
+});
+
 // 读输入框当前值（未保存也能测）
 function readForm() {
   return {
@@ -31,10 +44,14 @@ function readForm() {
 
 document.getElementById("save").addEventListener("click", async () => {
   const cfg = readForm();
+  if (!cfg.apiKey) {
+    setStatus("请输入 API Key", "err");
+    apiKeyEl.focus();
+    return;
+  }
   await chrome.storage.local.set({ apiKey: cfg.apiKey });
   await chrome.storage.sync.set({ visionModel: cfg.model, apiBaseUrl: cfg.baseUrl });
-  setStatus("已保存 ✓", "ok");
-  if (cfg.apiKey) nextStepEl.hidden = false; // 填了 Key 才提示下一步
+  setStatus("已保存，可以去图片上右键使用", "ok");
   setTimeout(() => setStatus("", ""), 2000);
 });
 
@@ -42,24 +59,25 @@ document.getElementById("save").addEventListener("click", async () => {
 testBtn.addEventListener("click", async () => {
   const cfg = readForm();
   if (!cfg.apiKey) {
-    setStatus("请先填 API Key", "err");
+    setTestStatus("请输入 API Key", "err");
+    apiKeyEl.focus();
     return;
   }
-  setStatus("测试中…", "pending");
+  setTestStatus("正在测试…", "");
   testBtn.disabled = true;
   try {
     const res = await fetch(`${cfg.baseUrl}/models`, {
       headers: { Authorization: `Bearer ${cfg.apiKey}` },
     });
     if (res.ok) {
-      setStatus("连接成功 ✓ Key 有效", "ok");
+      setTestStatus("连接成功", "ok");
     } else if (res.status === 401 || res.status === 403) {
-      setStatus("Key 无效或未授权（HTTP " + res.status + "）", "err");
+      setTestStatus("API Key 无效或未授权", "err");
     } else {
-      setStatus("连接失败：HTTP " + res.status + "，检查 API 地址", "err");
+      setTestStatus("连接失败，请检查 API 地址", "err");
     }
   } catch {
-    setStatus("网络请求失败，检查网络或 API 地址", "err");
+    setTestStatus("无法连接，请检查网络或 API 地址", "err");
   } finally {
     testBtn.disabled = false;
   }
